@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pedal DAQ Console</title>
+<style>
+:root{
+  --bg:#f3f4f6; --panel:#ffffff; --ink:#15181d; --muted:#5b6372; --line:#dde1e7; --grid:#e9ecf0; --chip:#eef0f4;
+  --accent:#c5050c; --ok:#1d7f46; --warn:#a86a10; --bad:#c62828; --okbg:#e3f4ea; --warnbg:#fbf0dc; --badbg:#fbe4e4;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1014; --panel:#171a20; --ink:#e8eaef; --muted:#98a1b0; --line:#2a2f39; --grid:#222730; --chip:#222731;
+  --accent:#ff4d57; --ok:#41b874; --warn:#e2a73c; --bad:#ef5350; --okbg:#173325; --warnbg:#3a2d14; --badbg:#3d1a1a;}}
+:root[data-theme="dark"]{
+  --bg:#0e1014; --panel:#171a20; --ink:#e8eaef; --muted:#98a1b0; --line:#2a2f39; --grid:#222730; --chip:#222731;
+  --accent:#ff4d57; --ok:#41b874; --warn:#e2a73c; --bad:#ef5350; --okbg:#173325; --warnbg:#3a2d14; --badbg:#3d1a1a;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 16px}
+.brand{display:flex;flex-direction:column;margin-right:auto}
+.brand b{font-size:16px;letter-spacing:.2px}
+.brand span{color:var(--muted);font-size:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--chip);font-size:12px;font-weight:600}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill.on i{background:var(--ok)} .pill.busy i{background:var(--warn)} .pill.sim i{background:#7c5cff}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600}
+button:hover:not(:disabled){border-color:var(--muted)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+select,input[type=text]{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+.banner{margin:12px 16px 0;padding:10px 12px;border-radius:8px;background:var(--warnbg);border:1px solid var(--warn);font-size:13px}
+.simflag{margin:12px 16px 0;padding:6px 12px;border-radius:8px;background:#7c5cff22;border:1px solid #7c5cff;font-size:12px;font-weight:700;letter-spacing:.4px;color:#7c5cff;display:none}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:12px;padding:12px 16px 24px}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.full{grid-column:1/-1}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.card h2{font-size:13px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.card h2 .sp{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
+canvas{display:block;width:100%}
+#cvStrain{height:260px} #cvForce{height:180px} #cvCrank{height:260px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.legend button{display:flex;align-items:center;gap:6px;padding:3px 8px;font-weight:500;font-family:var(--mono);font-size:12px}
+.legend button.off{opacity:.35}
+.legend i{width:10px;height:3px;border-radius:2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin-top:8px}
+.tile{background:var(--chip);border-radius:8px;padding:6px 10px}
+.tile small{display:block;color:var(--muted);font-size:11px}
+.tile b{font:600 18px var(--mono)}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:13px}
+dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;font-family:var(--mono);text-align:right}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl + .ctl{margin-top:8px}
+.good{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+.testhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:8px}
+.testhead label{font-size:13px;display:flex;gap:5px;align-items:center}
+.progress{height:4px;background:var(--chip);border-radius:2px;overflow:hidden;margin-bottom:8px}
+.progress div{height:100%;width:0;background:var(--accent);transition:width .2s linear}
+.summary{font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+td.res{width:70px}
+.badge{display:inline-block;min-width:46px;text-align:center;padding:1px 6px;border-radius:6px;font-size:11px;font-weight:800;letter-spacing:.4px}
+.badge.pass{background:var(--okbg);color:var(--ok)} .badge.warn{background:var(--warnbg);color:var(--warn)}
+.badge.fail{background:var(--badbg);color:var(--bad)} .badge.skip{background:var(--chip);color:var(--muted)}
+td.det{font-family:var(--mono);font-size:12px;color:var(--muted);word-break:break-word}
+#log{font:12px/1.5 var(--mono);max-height:180px;overflow:auto;margin:0;white-space:pre-wrap;color:var(--muted)}
+details summary{cursor:pointer;color:var(--muted);font-weight:600}
+.cfg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:10px;font-size:13px}
+.cfg input{width:100%;font-family:var(--mono);font-size:12px}
+.muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>Pedal DAQ Console</b><span>ECE 453 · Team 09 · BLE test of function &amp; demo</span></div>
+  <span id="pill" class="pill"><i></i><span id="pillText">Disconnected</span></span>
+  <button id="btnConnect" class="primary">Connect</button>
+  <button id="btnSim">Simulator</button>
+  <button id="btnDisconnect" disabled>Disconnect</button>
+</header>
+<div id="banner" class="banner" hidden></div>
+<div id="simflag" class="simflag">SIMULATED DATA — not from hardware</div>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>Strain gauges <span class="sp muted">µε · last 10 s · click a channel to hide it</span></h2>
+      <div class="legend" id="legend"></div>
+      <canvas id="cvStrain"></canvas>
+    </section>
+    <section class="card">
+      <h2>Pedal force <span class="sp muted">N · from calibration matrix</span></h2>
+      <div class="legend" id="legendF"></div>
+      <canvas id="cvForce"></canvas>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Crank <span class="sp muted">Fz vs. angle · last revolution</span></h2>
+      <canvas id="cvCrank"></canvas>
+      <div class="tiles">
+        <div class="tile"><small>Angle</small><b id="tAngle">—</b></div>
+        <div class="tile"><small>Cadence</small><b id="tCad">—</b></div>
+        <div class="tile"><small>Peak Fz</small><b id="tPeak">—</b></div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Device</h2>
+      <dl class="kv">
+        <dt>Battery</dt><dd id="dBatt">—</dd>
+        <dt>microSD</dt><dd id="dSd">—</dd>
+        <dt>Logging</dt><dd id="dLog">—</dd>
+        <dt>Tared</dt><dd id="dTare">—</dd>
+        <dt>Stream rate</dt><dd id="dRate">—</dd>
+        <dt>Firmware drops</dt><dd id="dFwDrop">—</dd>
+        <dt>Error code</dt><dd id="dErr">—</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h2>Link</h2>
+      <dl class="kv">
+        <dt>Source</dt><dd id="lSrc">—</dd>
+        <dt>Packets</dt><dd id="lPk">0</dd>
+        <dt>Receive rate</dt><dd id="lHz">—</dd>
+        <dt>Lost (seq gaps)</dt><dd id="lDrop">0</dd>
+        <dt>CRC errors</dt><dd id="lCrc">0</dd>
+        <dt>Truncated</dt><dd id="lShort">0</dd>
+        <dt>Last packet</dt><dd id="lAge">—</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h2>Controls</h2>
+      <div class="ctl">
+        <button data-cmd="start" class="needctl">Start logging</button>
+        <button data-cmd="stop" class="needctl">Stop logging</button>
+        <button data-cmd="tare" class="needctl">Tare</button>
+        <button data-cmd="mark" class="needctl">Mark event</button>
+      </div>
+      <div class="ctl">
+        <label for="selRate" class="muted">Stream rate</label>
+        <select id="selRate"><option>10</option><option selected>20</option><option>30</option></select>
+        <button data-cmd="rate" class="needctl">Set</button>
+      </div>
+      <div class="ctl">
+        <button id="btnRec" disabled>● Record CSV</button>
+        <button id="btnCsv" disabled>Download CSV</button>
+        <span id="recInfo" class="muted"></span>
+      </div>
+    </section>
+  </div>
+
+  <section class="card full">
+    <h2>Test of function <span class="sp summary" id="testSummary"></span></h2>
+    <div class="testhead">
+      <button id="btnTest" class="primary" disabled>Run test</button>
+      <label><input type="checkbox" id="optLog" checked> Logging start/stop</label>
+      <label><input type="checkbox" id="optMark" checked> Event marker</label>
+      <label><input type="checkbox" id="optTare"> Tare (pedal unloaded)</label>
+      <button id="btnReport" disabled>Download report</button>
+      <span class="muted">Spin the crank during the 10 s capture so the angle check can pass.</span>
+    </div>
+    <div class="progress"><div id="prog"></div></div>
+    <table>
+      <thead><tr><th>Result</th><th>Check</th><th>Requirement</th><th>Detail</th></tr></thead>
+      <tbody id="testBody"><tr><td colspan="4" class="muted">Connect to the pedal (or start the simulator), then run the test.</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="card full">
+    <h2>Event log <span class="sp"><button id="btnClearLog">Clear</button></span></h2>
+    <pre id="log"></pre>
+    <details>
+      <summary>Settings — UUIDs and device name</summary>
+      <div class="cfg">
+        <label for="cfgService">Service</label><input type="text" id="cfgService">
+        <label for="cfgData">Data (notify)</label><input type="text" id="cfgData">
+        <label for="cfgStatus">Status (read/notify)</label><input type="text" id="cfgStatus">
+        <label for="cfgControl">Control (write)</label><input type="text" id="cfgControl">
+        <label for="cfgName">Name prefix</label><input type="text" id="cfgName">
+      </div>
+      <div class="ctl" style="margin-top:8px"><button id="btnCfgSave">Save</button><button id="btnCfgReset">Reset to defaults</button>
+        <span class="muted">Must match ble_protocol.h in the firmware.</span></div>
+    </details>
+  </section>
+</main>
+
+<script>
+'use strict';
+/* =====================================================================
+   Protocol — keep in sync with ble_protocol.h
+   ===================================================================== */
+const DEFAULT_CFG = {
+  service: '7e1d0001-3b5c-4f8a-9c2d-5a6b7c8d9e0f',
+  data:    '7e1d0002-3b5c-4f8a-9c2d-5a6b7c8d9e0f',
+  status:  '7e1d0003-3b5c-4f8a-9c2d-5a6b7c8d9e0f',
+  control: '7e1d0004-3b5c-4f8a-9c2d-5a6b7c8d9e0f',
+  namePrefix: 'Pedal'
+};
+const FRAME_LEN = 56, STATUS_LEN = 20;
+const FF = { LOGGING: 1, TARED: 2, EVENT: 4, ADC_ERR: 8 };
+const SF = { LOGGING: 1, SD_PRESENT: 2, TARED: 4, ERROR: 8 };
+const OP = { START_LOG: 1, STOP_LOG: 2, TARE: 3, MARK: 4, SET_RATE: 5 };
+const WINDOW_MS = 10000;
+const CH_COLORS = ['#3b82f6','#f97316','#e11d48','#14b8a6','#22c55e','#a855f7','#ca8a04','#ec4899'];
+const F_COLORS = ['#2563eb','#f59e0b','#10b981'];
+const F_NAMES = ['Fz','Fx','Fy'];
+
+function crc16(u8, len) {
+  let c = 0xFFFF;
+  for (let i = 0; i < len; i++) {
+    c ^= u8[i] << 8;
+    for (let b = 0; b < 8; b++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+  }
+  return c;
+}
+function bytesOf(dv) { return new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength); }
+
+function parseFrame(dv) {
+  if (dv.byteLength < FRAME_LEN) return { err: 'short', len: dv.byteLength };
+  if (crc16(bytesOf(dv), FRAME_LEN - 2) !== dv.getUint16(FRAME_LEN - 2, true)) return { err: 'crc' };
+  const ch = [];
+  for (let i = 0; i < 8; i++) ch.push(dv.getFloat32(8 + 4 * i, true));
+  return {
+    ver: dv.getUint8(0), flags: dv.getUint8(1), seq: dv.getUint16(2, true), t: dv.getUint32(4, true),
+    ch, angle: dv.getUint16(40, true) / 100,
+    f: [dv.getFloat32(42, true), dv.getFloat32(46, true), dv.getFloat32(50, true)]
+  };
+}
+function parseStatus(dv) {
+  if (dv.byteLength < STATUS_LEN) return { err: 'short', len: dv.byteLength };
+  if (crc16(bytesOf(dv), STATUS_LEN - 2) !== dv.getUint16(STATUS_LEN - 2, true)) return { err: 'crc' };
+  return {
+    ver: dv.getUint8(0), flags: dv.getUint8(1), vbat: dv.getUint16(2, true) / 1000, pct: dv.getUint8(4),
+    err: dv.getUint8(5), sdFreeKb: dv.getUint32(6, true), elapsed: dv.getUint32(10, true),
+    fwDropped: dv.getUint16(14, true), hz: dv.getUint8(16)
+  };
+}
+
+/* =====================================================================
+   Settings
+   ===================================================================== */
+let cfg = loadCfg();
+function loadCfg() {
+  try { const s = JSON.parse(localStorage.getItem('pedalCfg') || 'null'); if (s) return { ...DEFAULT_CFG, ...s }; } catch (e) {}
+  return { ...DEFAULT_CFG };
+}
+function fillCfg() {
+  $('#cfgService').value = cfg.service; $('#cfgData').value = cfg.data; $('#cfgStatus').value = cfg.status;
+  $('#cfgControl').value = cfg.control; $('#cfgName').value = cfg.namePrefix;
+}
+
+/* =====================================================================
+   State
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const st = {
+  mode: null, device: null, chars: {}, userDisconnect: false,
+  rx: 0, drops: 0, crcErr: 0, shortErr: 0, lastSeq: null, lastT: null, lastRxAt: 0, arrivals: [],
+  flags: 0, status: null, statusCount: 0, statusAt: 0,
+  t: [], ch: Array.from({ length: 8 }, () => []), f: [[], [], []], ang: [], events: [],
+  on: Array(8).fill(true), fOn: [true, true, true],
+  cad: null, prevAng: null, prevAngT: null,
+  rec: false, rows: [], dirty: true, warnedShort: false
+};
+const test = { active: false, frames: [], statuses: [], results: null, meta: null };
+
+function resetStream() {
+  Object.assign(st, { rx: 0, drops: 0, crcErr: 0, shortErr: 0, lastSeq: null, lastT: null, lastRxAt: 0, arrivals: [],
+    flags: 0, status: null, statusCount: 0, statusAt: 0, cad: null, prevAng: null, prevAngT: null, warnedShort: false });
+  clearBuffers();
+}
+function clearBuffers() {
+  st.t = []; st.ch = Array.from({ length: 8 }, () => []); st.f = [[], [], []]; st.ang = []; st.events = []; st.dirty = true;
+}
+
+/* =====================================================================
+   Incoming data
+   ===================================================================== */
+function onFrame(dv) {
+  const now = performance.now();
+  const p = parseFrame(dv);
+  if (p.err === 'short') {
+    st.shortErr++;
+    if (!st.warnedShort) { st.warnedShort = true; log(`Truncated data packet: ${p.len} bytes, expected ${FRAME_LEN}. ATT MTU is too small (needs ≥ ${FRAME_LEN + 3}).`, 'bad'); }
+    return;
+  }
+  if (p.err === 'crc') { st.crcErr++; return; }
+  st.rx++; st.lastRxAt = now;
+  st.arrivals.push(now); while (st.arrivals.length && now - st.arrivals[0] > 3000) st.arrivals.shift();
+
+  if (st.lastT !== null && p.t + 1000 < st.lastT) { log('Device timestamp went backwards — board probably reset. Clearing plots.', 'warn'); clearBuffers(); st.lastSeq = null; st.prevAng = null; }
+  if (st.lastSeq !== null) {
+    const gap = (p.seq - st.lastSeq - 1 + 65536) % 65536;
+    if (gap > 0 && gap < 30000) { st.drops += gap; log(`Lost ${gap} packet${gap > 1 ? 's' : ''} (seq ${st.lastSeq} → ${p.seq})`, 'warn'); }
+  }
+  st.lastSeq = p.seq; st.lastT = p.t; st.flags = p.flags;
+  if (p.flags & FF.EVENT) { st.events.push(p.t); log(`Event marker at t=${(p.t / 1000).toFixed(2)} s`); }
+  if (p.flags & FF.ADC_ERR) log('Frame flagged ADC error', 'bad');
+
+  // cadence from angle rate (signed: negative = backpedaling)
+  if (st.prevAng !== null && p.t > st.prevAngT) {
+    const d = ((p.angle - st.prevAng + 540) % 360) - 180;
+    const rpm = d / 360 / ((p.t - st.prevAngT) / 60000);
+    st.cad = st.cad === null ? rpm : st.cad * 0.85 + rpm * 0.15;
+  }
+  st.prevAng = p.angle; st.prevAngT = p.t;
+
+  st.t.push(p.t); st.ang.push(p.angle);
+  for (let i = 0; i < 8; i++) st.ch[i].push(p.ch[i]);
+  for (let i = 0; i < 3; i++) st.f[i].push(p.f[i]);
+  while (st.t.length && st.t[st.t.length - 1] - st.t[0] > WINDOW_MS + 2000) {
+    st.t.shift(); st.ang.shift(); st.ch.forEach(a => a.shift()); st.f.forEach(a => a.shift());
+  }
+  while (st.events.length && st.t.length && st.events[0] < st.t[0]) st.events.shift();
+
+  if (test.active) test.frames.push({ ...p, rxAt: now });
+  if (st.rec) st.rows.push([Date.now(), p.seq, p.t, p.flags, ...p.ch.map(v => v.toFixed(3)), p.angle.toFixed(2), ...p.f.map(v => Number.isFinite(v) ? v.toFixed(2) : '')]);
+  st.dirty = true;
+}
+
+function onStatus(dv) {
+  const s = parseStatus(dv);
+  if (s.err) { if (s.err === 'crc') st.crcErr++; else st.shortErr++; return; }
+  const prev = st.status;
+  st.status = s; st.statusCount++; st.statusAt = performance.now();
+  if (test.active) test.statuses.push(s);
+  if (prev && (prev.flags & SF.LOGGING) !== (s.flags & SF.LOGGING)) log(s.flags & SF.LOGGING ? 'Device: logging started' : 'Device: logging stopped');
+  if (s.err && (!prev || prev.err !== s.err)) log(`Device error code ${s.err}`, 'bad');
+  renderStatus();
+}
+
+/* =====================================================================
+   Web Bluetooth
+   ===================================================================== */
+async function connectBle() {
+  if (!navigator.bluetooth) { showBanner(); return; }
+  stopSim();
+  setPill('busy', 'Choose device…');
+  let dev;
+  try {
+    dev = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [cfg.service] }, { namePrefix: cfg.namePrefix }],
+      optionalServices: [cfg.service]
+    });
+  } catch (e) { setPill('', 'Disconnected'); if (e.name !== 'NotFoundError') log('Picker: ' + e.message, 'bad'); return; }
+  st.device = dev; st.userDisconnect = false;
+  dev.addEventListener('gattserverdisconnected', onBleDisconnected);
+  await gattSetup(true);
+}
+
+async function gattSetup(fresh) {
+  const dev = st.device;
+  setPill('busy', 'Connecting…');
+  try {
+    const server = await dev.gatt.connect();
+    const svc = await server.getPrimaryService(cfg.service);
+    const chars = {};
+    chars.data = await svc.getCharacteristic(cfg.data);
+    try { chars.status = await svc.getCharacteristic(cfg.status); } catch (e) { log('Status characteristic not found', 'warn'); }
+    try { chars.control = await svc.getCharacteristic(cfg.control); } catch (e) { log('Control characteristic not found', 'warn'); }
+    st.chars = chars;
+    if (fresh) resetStream();
+    st.mode = 'ble';
+    chars.data.addEventListener('characteristicvaluechanged', e => onFrame(e.target.value));
+    await chars.data.startNotifications();
+    if (chars.status) {
+      chars.status.addEventListener('characteristicvaluechanged', e => onStatus(e.target.value));
+      if (chars.status.properties.read) { try { onStatus(await chars.status.readValue()); } catch (e) {} }
+      if (chars.status.properties.notify) { try { await chars.status.startNotifications(); } catch (e) { log('Status notify failed: ' + e.message, 'warn'); } }
+      else if (chars.status.properties.read) st.statusPoll = setInterval(async () => { try { onStatus(await chars.status.readValue()); } catch (e) {} }, 1000);
+    }
+    log(`Connected to ${dev.name || 'device'}${chars.status ? '' : ' (no status)'}${chars.control ? '' : ' (no control)'}`, 'good');
+    setPill('on', 'Connected · ' + (dev.name || 'device'));
+    onModeChange();
+  } catch (e) {
+    log('Connect failed: ' + e.message, 'bad');
+    try { dev.gatt.disconnect(); } catch (_) {}
+    st.mode = null; setPill('', 'Disconnected'); onModeChange();
+    throw e;
+  }
+}
+
+async function onBleDisconnected() {
+  clearInterval(st.statusPoll);
+  if (st.mode !== 'ble') return;
+  st.mode = null; st.chars = {}; onModeChange();
+  if (st.userDisconnect) { log('Disconnected'); setPill('', 'Disconnected'); return; }
+  log('Connection lost — reconnecting…', 'warn');
+  for (let i = 1; i <= 3; i++) {
+    await sleep(800 * i);
+    try { await gattSetup(false); log('Reconnected'); return; } catch (e) { log(`Reconnect attempt ${i} failed`, 'warn'); }
+  }
+  setPill('', 'Disconnected'); log('Gave up reconnecting. Press Connect.', 'bad');
+}
+
+function disconnect() {
+  if (st.mode === 'sim') { stopSim(); log('Simulator stopped'); }
+  else if (st.mode === 'ble' && st.device) { st.userDisconnect = true; st.device.gatt.disconnect(); }
+  st.mode = null; setPill('', 'Disconnected'); onModeChange();
+}
+
+async function sendCmd(bytes, label) {
+  try {
+    if (st.mode === 'sim') simCommand(bytes);
+    else {
+      const c = st.chars.control; if (!c) throw new Error('no control characteristic');
+      const v = new Uint8Array(bytes);
+      if (c.properties.write && c.writeValueWithResponse) await c.writeValueWithResponse(v);
+      else if (c.writeValueWithoutResponse) await c.writeValueWithoutResponse(v);
+      else await c.writeValue(v);
+    }
+    log('Sent: ' + label);
+    return true;
+  } catch (e) { log(`Command "${label}" failed: ${e.message}`, 'bad'); return false; }
+}
+
+/* =====================================================================
+   Simulator — builds real byte frames and pushes them through the same
+   parser, so it also exercises CRC / seq / layout handling.
+   ===================================================================== */
+const sim = { timer: null, statusTimer: null };
+const SIM_COEF = [[0.92,0.18,0.04],[-0.81,0.24,0.09],[0.31,0.88,-0.06],[-0.28,-0.84,0.11],
+                  [0.12,0.06,0.95],[0.05,-0.12,-0.91],[0.61,-0.48,0.29],[-0.56,0.44,-0.33]];
+const SIM_OFFS = [118,-84,236,-61,37,-149,88,42];
+function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+function startSim() {
+  if (st.mode === 'ble') disconnect();
+  stopSim(); resetStream();
+  Object.assign(sim, { t0: performance.now(), lastT: 0, seq: Math.floor(Math.random() * 65536), theta: 0, logging: false,
+    logStart: 0, tared: false, eventPending: false, hz: +$('#selRate').value, vbat: 3.96, sdFree: 14.6e6, fwDropped: 0 });
+  st.mode = 'sim'; st.chars = {};
+  sim.timer = setInterval(simTick, 1000 / sim.hz);
+  sim.statusTimer = setInterval(simStatus, 1000);
+  simStatus();
+  setPill('sim', 'Simulator'); log('Simulator started — synthetic data, not hardware', 'warn');
+  onModeChange();
+}
+function stopSim() { clearInterval(sim.timer); clearInterval(sim.statusTimer); sim.timer = sim.statusTimer = null; }
+function simTick() {
+  const t = Math.round(performance.now() - sim.t0), dt = (t - sim.lastT) / 1000; sim.lastT = t;
+  const rpm = 85 + 6 * Math.sin(t / 7000);
+  sim.theta = (sim.theta + rpm / 60 * 360 * dt) % 360;
+  const th = sim.theta * Math.PI / 180;
+  const fz = 45 + 430 * Math.pow(Math.max(0, Math.sin(th)), 1.4) + 3 * gauss();
+  const fx = 95 * Math.cos(th) + 2 * gauss();
+  const fy = 14 * Math.sin(2 * th) + 1.5 * gauss();
+  const ch = SIM_COEF.map((k, i) => k[0] * fz + k[1] * fx + k[2] * fy + (sim.tared ? 0 : SIM_OFFS[i]) + 0.8 * gauss());
+  let flags = (sim.logging ? FF.LOGGING : 0) | (sim.tared ? FF.TARED : 0);
+  if (sim.eventPending) { flags |= FF.EVENT; sim.eventPending = false; }
+  const dv = new DataView(new ArrayBuffer(FRAME_LEN));
+  dv.setUint8(0, 1); dv.setUint8(1, flags); dv.setUint16(2, sim.seq, true); dv.setUint32(4, t, true);
+  ch.forEach((v, i) => dv.setFloat32(8 + 4 * i, v, true));
+  dv.setUint16(40, Math.round(sim.theta * 100) % 36000, true);
+  dv.setFloat32(42, fz, true); dv.setFloat32(46, fx, true); dv.setFloat32(50, fy, true);
+  dv.setUint16(54, crc16(bytesOf(dv), 54), true);
+  sim.seq = (sim.seq + 1) & 0xFFFF;
+  onFrame(dv);
+}
+function simStatus() {
+  sim.vbat = Math.max(3.3, sim.vbat - 0.00005);
+  if (sim.logging) sim.sdFree -= 3.6;
+  const dv = new DataView(new ArrayBuffer(STATUS_LEN));
+  dv.setUint8(0, 1);
+  dv.setUint8(1, (sim.logging ? SF.LOGGING : 0) | SF.SD_PRESENT | (sim.tared ? SF.TARED : 0));
+  dv.setUint16(2, Math.round(sim.vbat * 1000), true);
+  dv.setUint8(4, Math.round(Math.min(100, Math.max(0, (sim.vbat - 3.3) / 0.9 * 100))));
+  dv.setUint8(5, 0);
+  dv.setUint32(6, Math.round(sim.sdFree), true);
+  dv.setUint32(10, sim.logging ? Math.round((performance.now() - sim.logStart) / 1000) : 0, true);
+  dv.setUint16(14, sim.fwDropped, true);
+  dv.setUint8(16, sim.hz);
+  dv.setUint16(18, crc16(bytesOf(dv), 18), true);
+  onStatus(dv);
+}
+function simCommand(b) {
+  setTimeout(() => {
+    if (st.mode !== 'sim') return;
+    switch (b[0]) {
+      case OP.START_LOG: if (!sim.logging) { sim.logging = true; sim.logStart = performance.now(); } break;
+      case OP.STOP_LOG: sim.logging = false; break;
+      case OP.TARE: sim.tared = true; break;
+      case OP.MARK: sim.eventPending = true; break;
+      case OP.SET_RATE: sim.hz = Math.min(50, Math.max(1, b[1] || 20)); clearInterval(sim.timer); sim.timer = setInterval(simTick, 1000 / sim.hz); break;
+    }
+    simStatus();
+  }, 90 + Math.random() * 80);
+}
+
+/* =====================================================================
+   Drawing
+   ===================================================================== */
+function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function setupCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  const W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+function niceStep(range, n) {
+  const raw = range / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+  return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p;
+}
+function fmtTick(v, step) { const d = step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step))); return v.toFixed(d); }
+
+function drawTimeChart(cv, series) {
+  const { ctx, w, h } = setupCanvas(cv);
+  const padL = 52, padR = 12, padT = 8, padB = 22, pw = w - padL - padR, ph = h - padT - padB;
+  const muted = cssv('--muted'), grid = cssv('--grid');
+  ctx.font = '11px ' + cssv('--mono');
+  const t = st.t;
+  if (!t.length) { ctx.fillStyle = muted; ctx.fillText('No data — press Connect or Simulator', padL, padT + 24); return; }
+  const tmax = t[t.length - 1], tmin = tmax - WINDOW_MS;
+  let i0 = 0; while (i0 < t.length - 1 && t[i0] < tmin) i0++;
+  let lo = Infinity, hi = -Infinity;
+  for (const s of series) if (s.on) for (let i = i0; i < s.y.length; i++) { const v = s.y[i]; if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+  if (!Number.isFinite(lo)) { ctx.fillStyle = muted; ctx.fillText('Not reported by device', padL, padT + 24); return; }
+  if (hi - lo < 1e-3) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const step = niceStep(hi - lo, 4);
+  const X = v => padL + (v - tmin) / WINDOW_MS * pw, Y = v => padT + (hi - v) / (hi - lo) * ph;
+  ctx.lineWidth = 1; ctx.strokeStyle = grid; ctx.fillStyle = muted; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let k = Math.ceil(lo / step); k * step <= hi; k++) {
+    const v = k * step, y = Math.round(Y(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); ctx.fillText(fmtTick(v, step), padL - 6, y);
+  }
+  ctx.textBaseline = 'top';
+  for (let s = 0; s <= WINDOW_MS / 1000; s += 2) {
+    const x = Math.round(X(tmax - s * 1000)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+    ctx.textAlign = s === 0 ? 'right' : 'center'; ctx.fillText(s === 0 ? 'now' : `−${s} s`, x, padT + ph + 5);
+  }
+  // event markers
+  ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = cssv('--accent');
+  for (const te of st.events) if (te >= tmin) { const x = X(te); ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke(); }
+  ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+  ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+  for (const s of series) {
+    if (!s.on) continue;
+    ctx.strokeStyle = s.color; ctx.beginPath(); let pen = false;
+    for (let i = i0; i < t.length; i++) {
+      const v = s.y[i]; if (!Number.isFinite(v)) { pen = false; continue; }
+      const x = X(t[i]), y = Y(v); if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; }
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawCrank() {
+  const cv = $('#cvCrank'); const { ctx, w, h } = setupCanvas(cv);
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 22;
+  const muted = cssv('--muted'), grid = cssv('--grid'), ink = cssv('--ink');
+  // trace: walk back one revolution
+  const n = st.t.length, pts = [];
+  let acc = 0;
+  for (let i = n - 1; i > 0 && acc < 360; i--) {
+    pts.push([st.ang[i], st.f[0][i]]);
+    acc += Math.abs(((st.ang[i] - st.ang[i - 1] + 540) % 360) - 180);
+  }
+  let peak = 0; for (const p of pts) if (Number.isFinite(p[1]) && p[1] > peak) peak = p[1];
+  const scale = peak > 0 ? niceStep(peak, 1) * Math.ceil(peak / niceStep(peak, 1)) : 100;
+  const P = (a, r) => [cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)];
+  ctx.strokeStyle = grid; ctx.lineWidth = 1; ctx.fillStyle = muted; ctx.font = '11px ' + cssv('--mono');
+  for (const f of [1 / 3, 2 / 3, 1]) { ctx.beginPath(); ctx.arc(cx, cy, R * f, 0, 2 * Math.PI); ctx.stroke(); }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(`${Math.round(scale)} N`, cx + 4, cy - R - 2 + 14);
+  const lab = [[0, 'TDC'], [90, '90°'], [180, 'BDC'], [270, '270°']];
+  for (const [a, s] of lab) {
+    const [x1, y1] = P(a, R); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x1, y1); ctx.stroke();
+    const [x, y] = P(a, R + 12); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+  }
+  if (!n) { ctx.fillText('no data', cx, cy); return; }
+  if (pts.length > 1 && peak > 0) {
+    ctx.strokeStyle = F_COLORS[0]; ctx.fillStyle = F_COLORS[0] + '26'; ctx.lineWidth = 2; ctx.beginPath();
+    pts.forEach(([a, f], i) => { const [x, y] = P(a, R * Math.max(0, Number.isFinite(f) ? f : 0) / scale); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.fill(); ctx.stroke();
+  }
+  const [nx, ny] = P(st.ang[n - 1], R);
+  ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+  ctx.fillStyle = cssv('--accent'); ctx.beginPath(); ctx.arc(nx, ny, 5, 0, 2 * Math.PI); ctx.fill();
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, 2 * Math.PI); ctx.fill();
+  $('#tPeak').textContent = peak > 0 ? `${peak.toFixed(0)} N` : '—';
+}
+
+function buildLegends() {
+  const L = $('#legend'); L.innerHTML = '';
+  for (let i = 0; i < 8; i++) {
+    const b = document.createElement('button');
+    b.innerHTML = `<i style="background:${CH_COLORS[i]}"></i>SG${i + 1} <span id="v${i}">—</span>`;
+    b.onclick = () => { st.on[i] = !st.on[i]; b.classList.toggle('off', !st.on[i]); st.dirty = true; };
+    L.appendChild(b);
+  }
+  const LF = $('#legendF'); LF.innerHTML = '';
+  for (let i = 0; i < 3; i++) {
+    const b = document.createElement('button');
+    b.innerHTML = `<i style="background:${F_COLORS[i]}"></i>${F_NAMES[i]} <span id="fv${i}">—</span>`;
+    b.onclick = () => { st.fOn[i] = !st.fOn[i]; b.classList.toggle('off', !st.fOn[i]); st.dirty = true; };
+    LF.appendChild(b);
+  }
+}
+
+function fmtNum(v, d, w) { return Number.isFinite(v) ? v.toFixed(d).padStart(w || 0) : '—'; }
+function renderLive() {
+  const n = st.t.length;
+  for (let i = 0; i < 8; i++) $('#v' + i).textContent = n ? fmtNum(st.ch[i][n - 1], 1, 7) : '—';
+  for (let i = 0; i < 3; i++) $('#fv' + i).textContent = n ? fmtNum(st.f[i][n - 1], 0, 5) : '—';
+  $('#tAngle').textContent = n ? `${st.ang[n - 1].toFixed(1)}°` : '—';
+  $('#tCad').textContent = st.cad === null ? '—' : `${st.cad.toFixed(0)} rpm`;
+  drawTimeChart($('#cvStrain'), st.ch.map((y, i) => ({ y, color: CH_COLORS[i], on: st.on[i] })));
+  drawTimeChart($('#cvForce'), st.f.map((y, i) => ({ y, color: F_COLORS[i], on: st.fOn[i] })));
+  drawCrank();
+}
+function fmtDur(s) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return `${h ? h + ':' : ''}${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`; }
+function setKV(id, text, cls) { const e = $(id); e.textContent = text; e.className = cls || ''; }
+function renderStatus() {
+  const s = st.status;
+  if (!s) { ['#dBatt', '#dSd', '#dLog', '#dTare', '#dRate', '#dFwDrop', '#dErr'].forEach(id => setKV(id, '—')); return; }
+  setKV('#dBatt', `${s.vbat.toFixed(2)} V · ${s.pct}%`, s.pct < 15 ? 'bad' : s.pct < 30 ? 'warn' : '');
+  setKV('#dSd', s.flags & SF.SD_PRESENT ? `${(s.sdFreeKb / 1048576).toFixed(2)} GB free` : 'not detected', s.flags & SF.SD_PRESENT ? '' : 'bad');
+  setKV('#dLog', s.flags & SF.LOGGING ? `● ${fmtDur(s.elapsed)}` : 'idle', s.flags & SF.LOGGING ? 'good' : '');
+  setKV('#dTare', s.flags & SF.TARED ? 'yes' : 'no');
+  setKV('#dRate', `${s.hz} Hz`);
+  setKV('#dFwDrop', String(s.fwDropped), s.fwDropped ? 'warn' : '');
+  setKV('#dErr', s.err ? String(s.err) : 'none', s.err ? 'bad' : '');
+}
+function rxRate() { const a = st.arrivals; return a.length < 2 ? 0 : (a.length - 1) / ((a[a.length - 1] - a[0]) / 1000); }
+function renderLink() {
+  setKV('#lSrc', st.mode === 'ble' ? (st.device && st.device.name || 'BLE') : st.mode === 'sim' ? 'simulator' : '—', st.mode === 'sim' ? 'warn' : '');
+  setKV('#lPk', String(st.rx));
+  setKV('#lHz', st.mode ? `${rxRate().toFixed(1)} Hz` : '—');
+  const tot = st.rx + st.drops;
+  setKV('#lDrop', `${st.drops}${tot ? ` (${(100 * st.drops / tot).toFixed(2)}%)` : ''}`, st.drops ? 'warn' : '');
+  setKV('#lCrc', String(st.crcErr), st.crcErr ? 'bad' : '');
+  setKV('#lShort', String(st.shortErr), st.shortErr ? 'bad' : '');
+  if (st.lastRxAt && st.mode) { const age = performance.now() - st.lastRxAt; setKV('#lAge', age < 1000 ? `${age.toFixed(0)} ms ago` : `${(age / 1000).toFixed(1)} s ago`, age > 1000 ? 'bad' : ''); }
+  else setKV('#lAge', '—');
+  if (st.mode === 'sim' || st.mode === 'ble') renderStatus();
+  $('#recInfo').textContent = st.rows.length ? `${st.rows.length} rows${st.rec ? ' · recording' : ''}` : '';
+}
+
+let lastLink = 0;
+function loop(ts) {
+  if (st.dirty) { st.dirty = false; renderLive(); }
+  if (ts - lastLink > 250) { lastLink = ts; renderLink(); }
+  requestAnimationFrame(loop);
+}
+
+/* =====================================================================
+   Test of function
+   ===================================================================== */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function waitFor(pred, timeout) {
+  const t0 = performance.now();
+  while (performance.now() - t0 < timeout) { if (pred()) return performance.now() - t0; await sleep(20); }
+  return null;
+}
+const logging = () => !!(st.flags & FF.LOGGING);
+
+async function runTest() {
+  if (!st.mode) return;
+  const R = [];
+  const add = (res, name, req, detail) => { R.push({ res, name, req, detail }); renderTest(R, true); };
+  $('#btnTest').disabled = true; $('#btnReport').disabled = true;
+  const meta = { started: new Date(), source: st.mode === 'sim' ? 'SIMULATOR (not hardware)' : `BLE: ${st.device && st.device.name || 'device'}` };
+  const base = { crc: st.crcErr, short: st.shortErr, fw: st.status ? st.status.fwDropped : null };
+  test.frames = []; test.statuses = []; test.active = true;
+  renderTest([], true);
+  const DUR = 10000, t0 = performance.now();
+  while (performance.now() - t0 < DUR) { $('#prog').style.width = `${(performance.now() - t0) / DUR * 70}%`; await sleep(100); if (!st.mode) break; }
+  test.active = false;
+  const fr = test.frames, n = fr.length;
+
+  // 1. Link
+  add(st.mode ? 'pass' : 'fail', 'Wireless link up', 'Wireless Communication',
+    st.mode === 'sim' ? 'simulator — synthetic data' : st.mode ? `connected to ${st.device.name || 'device'}` : 'disconnected during capture');
+  // 2. GATT
+  if (st.mode === 'sim') add('pass', 'GATT service & characteristics', 'Wireless Communication', 'simulated (data, status, control)');
+  else {
+    const miss = ['status', 'control'].filter(k => !st.chars[k]);
+    add(miss.length ? 'warn' : 'pass', 'GATT service & characteristics', 'Wireless Communication', miss.length ? `missing: ${miss.join(', ')}` : 'data, status, control found');
+  }
+  // 3. data arriving
+  if (!n) {
+    add('fail', 'Data frames received', 'Wireless Communication', st.shortErr > base.short ? `only truncated packets — MTU too small (need ≥ ${FRAME_LEN + 3})` : 'no valid frames in 10 s');
+    return finishTest(R, meta);
+  }
+  add('pass', 'Data frames received', 'Wireless Communication', `${n} frames in ${(DUR / 1000).toFixed(0)} s`);
+  // 4. packet size
+  const ds = st.shortErr - base.short;
+  add(ds ? 'fail' : 'pass', 'Frame size / MTU', 'Advanced Communication', ds ? `${ds} truncated packets (expected ${FRAME_LEN} B)` : `${FRAME_LEN}-byte frames intact`);
+  // 5. CRC
+  const dc = st.crcErr - base.crc;
+  add(dc ? 'fail' : 'pass', 'CRC check', 'Advanced Communication', dc ? `${dc} frames failed CRC-16` : `0 CRC errors in ${n} frames`);
+  // 6. loss via seq
+  let gaps = 0; for (let i = 1; i < n; i++) { const g = (fr[i].seq - fr[i - 1].seq - 1 + 65536) % 65536; if (g < 30000) gaps += g; }
+  const loss = 100 * gaps / (n + gaps);
+  add(gaps === 0 ? 'pass' : loss < 1 ? 'warn' : 'fail', 'Packet loss (sequence numbers)', 'Advanced Communication', `${gaps} lost of ${n + gaps} (${loss.toFixed(2)}%)`);
+  // 7. rate
+  const span = (fr[n - 1].t - fr[0].t) / 1000, hz = span > 0 ? (n - 1 + gaps) / span : 0;
+  const target = st.status ? st.status.hz : +$('#selRate').value;
+  const inReq = hz >= 9.5 && hz <= 31, near = Math.abs(hz - target) / target < 0.15;
+  add(inReq && near ? 'pass' : inReq ? 'warn' : 'fail', 'Stream rate 10–30 Hz', 'Wireless Communication', `${hz.toFixed(1)} Hz measured (device set to ${target} Hz)`);
+  // 8. timestamps
+  let mono = true, dts = [];
+  for (let i = 1; i < n; i++) { const d = fr[i].t - fr[i - 1].t; if (d <= 0) mono = false; dts.push(d); }
+  const mean = dts.reduce((a, b) => a + b, 0) / Math.max(1, dts.length), mx = Math.max(...dts, 0);
+  add(!mono ? 'fail' : mx > 3 * mean + 5 ? 'warn' : 'pass', 'Timestamps monotonic, steady', 'Advanced Communication', `${mono ? 'monotonic' : 'NOT monotonic'} · mean Δt ${mean.toFixed(1)} ms · max ${mx.toFixed(0)} ms`);
+  // 9. channels
+  const chStats = [];
+  for (let c = 0; c < 8; c++) {
+    const v = fr.map(f => f.ch[c]); const fin = v.every(Number.isFinite);
+    const m = fin ? v.reduce((a, b) => a + b, 0) / n : NaN;
+    const sd = fin ? Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / n) : NaN;
+    chStats.push({ c, fin, stuck: fin && Math.max(...v) === Math.min(...v), rail: fin && v.some(x => Math.abs(x) > 50000), m, sd });
+  }
+  const badCh = chStats.filter(s => !s.fin || s.stuck), railCh = chStats.filter(s => s.rail);
+  add(badCh.length ? 'fail' : railCh.length ? 'warn' : 'pass', 'All 8 strain channels live', 'Signal Acquisition / Analog Sensor 1',
+    badCh.length ? `dead/stuck: ${badCh.map(s => 'SG' + (s.c + 1)).join(', ')}` :
+    railCh.length ? `near full-scale: ${railCh.map(s => 'SG' + (s.c + 1)).join(', ')}` :
+    chStats.map(s => `SG${s.c + 1} σ=${s.sd.toFixed(1)}`).join(' · ') + ' µε');
+  // 10. angle
+  const angs = fr.map(f => f.angle), validA = angs.every(a => a >= 0 && a < 360);
+  let travel = 0; for (let i = 1; i < n; i++) travel += Math.abs(((angs[i] - angs[i - 1] + 540) % 360) - 180);
+  add(!validA ? 'fail' : travel < 5 ? 'warn' : 'pass', 'Crank angle encoder', 'Digital Sensor 1',
+    !validA ? 'angle outside 0–360°' : travel < 5 ? 'angle not changing — spin the crank during the test' : `${(travel / 360).toFixed(1)} revolutions, ${st.cad !== null ? st.cad.toFixed(0) + ' rpm' : ''}`);
+  // 11. forces
+  const fzs = fr.map(f => f.f[0]);
+  if (fzs.every(v => !Number.isFinite(v))) add('skip', 'Force output (sensor fusion)', 'Sensor Fusion', 'device reports NaN — fusion not implemented yet');
+  else add('pass', 'Force output (sensor fusion)', 'Sensor Fusion', `Fz ${Math.min(...fzs.filter(Number.isFinite)).toFixed(0)} … ${Math.max(...fzs.filter(Number.isFinite)).toFixed(0)} N`);
+  // 12. status
+  const ss = test.statuses, s = ss[ss.length - 1];
+  if (!s) add(st.mode === 'ble' && !st.chars.status ? 'skip' : 'fail', 'Status packets', 'Voltage Monitoring', 'no status received during capture');
+  else {
+    add(s.vbat >= 3.0 && s.vbat <= 4.3 ? 'pass' : 'warn', 'Battery voltage reported', 'Voltage Monitoring', `${s.vbat.toFixed(3)} V · ${s.pct}% · ${ss.length} status packets`);
+    add(s.flags & SF.SD_PRESENT ? 'pass' : 'fail', 'microSD present', 'Non-volatile storage', s.flags & SF.SD_PRESENT ? `${(s.sdFreeKb / 1048576).toFixed(2)} GB free` : 'card not detected');
+    const dfw = base.fw === null ? 0 : (s.fwDropped - base.fw + 65536) % 65536;
+    add(dfw ? 'warn' : 'pass', 'Firmware sample drops', 'Signal Acquisition', `${dfw} dropped during capture (counter ${s.fwDropped})`);
+  }
+  $('#prog').style.width = '75%';
+
+  // Command round trips
+  const ctlOk = st.mode === 'sim' || !!st.chars.control;
+  if ($('#optMark').checked) {
+    if (!ctlOk) add('skip', 'Event marker command', 'Advanced UI Features', 'no control characteristic');
+    else {
+      const k = st.events.length, sent = performance.now();
+      await sendCmd([OP.MARK], 'Mark event (test)');
+      const ms = await waitFor(() => st.events.length > k, 2500);
+      add(ms !== null ? 'pass' : 'fail', 'Event marker command', 'Advanced UI Features', ms !== null ? `EVENT flag seen after ${ms.toFixed(0)} ms` : 'no EVENT flag within 2.5 s');
+    }
+  }
+  $('#prog').style.width = '82%';
+  if ($('#optLog').checked) {
+    if (!ctlOk) add('skip', 'Logging start/stop command', 'Advanced UI Features', 'no control characteristic');
+    else {
+      const was = logging(); let a, b;
+      if (was) { await sendCmd([OP.STOP_LOG], 'Stop logging (test)'); a = await waitFor(() => !logging(), 2500); await sendCmd([OP.START_LOG], 'Start logging (test restore)'); b = await waitFor(() => logging(), 2500); }
+      else { await sendCmd([OP.START_LOG], 'Start logging (test)'); a = await waitFor(() => logging(), 2500); await sleep(1500); await sendCmd([OP.STOP_LOG], 'Stop logging (test)'); b = await waitFor(() => !logging(), 2500); }
+      add(a !== null && b !== null ? 'pass' : 'fail', 'Logging start/stop command', 'Advanced UI Features',
+        a !== null && b !== null ? `toggled in ${a.toFixed(0)} ms / ${b.toFixed(0)} ms (state restored)` : 'LOGGING flag did not follow command within 2.5 s');
+    }
+  }
+  $('#prog').style.width = '90%';
+  if ($('#optTare').checked) {
+    if (!ctlOk) add('skip', 'Tare command', 'Signal Acquisition', 'no control characteristic');
+    else {
+      await sendCmd([OP.TARE], 'Tare (test)');
+      const ms = await waitFor(() => !!(st.flags & FF.TARED), 2500);
+      add(ms !== null ? 'pass' : 'fail', 'Tare command', 'Signal Acquisition', ms !== null ? `TARED flag after ${ms.toFixed(0)} ms` : 'no TARED flag within 2.5 s');
+    }
+  }
+  finishTest(R, meta);
+}
+
+function finishTest(R, meta) {
+  test.active = false; $('#prog').style.width = '100%';
+  test.results = R; test.meta = meta;
+  renderTest(R, false);
+  $('#btnTest').disabled = !st.mode; $('#btnReport').disabled = false;
+  const c = k => R.filter(r => r.res === k).length;
+  log(`Test finished: ${c('pass')} pass, ${c('warn')} warn, ${c('fail')} fail`, c('fail') ? 'bad' : 'good');
+  setTimeout(() => { $('#prog').style.width = '0'; }, 1200);
+}
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+function renderTest(R, running) {
+  const body = $('#testBody');
+  if (!R.length) { body.innerHTML = `<tr><td colspan="4" class="muted">${running ? 'Capturing 10 s of data…' : 'No results'}</td></tr>`; $('#testSummary').textContent = running ? 'running…' : ''; return; }
+  body.innerHTML = R.map(r => `<tr><td class="res"><span class="badge ${r.res}">${r.res.toUpperCase()}</span></td><td>${esc(r.name)}</td><td class="muted">${esc(r.req)}</td><td class="det">${esc(r.detail)}</td></tr>`).join('')
+    + (running ? '<tr><td colspan="4" class="muted">running…</td></tr>' : '');
+  const c = k => R.filter(r => r.res === k).length;
+  const sum = $('#testSummary');
+  sum.textContent = running ? 'running…' : `${c('pass')} pass · ${c('warn')} warn · ${c('fail')} fail${c('skip') ? ` · ${c('skip')} skipped` : ''}`;
+  sum.className = 'sp summary ' + (running ? '' : c('fail') ? 'bad' : c('warn') ? 'warn' : 'good');
+}
+function downloadReport() {
+  if (!test.results) return;
+  const m = test.meta, lines = [
+    'Pedal DAQ — Test of Function Report', 'ECE 453 Team 09',
+    `Date:   ${m.started.toLocaleString()}`, `Source: ${m.source}`, '',
+    ...test.results.map(r => `[${r.res.toUpperCase().padEnd(4)}] ${r.name.padEnd(34)} ${r.detail}   (${r.req})`), '',
+    `Totals: ${['pass', 'warn', 'fail', 'skip'].map(k => `${test.results.filter(r => r.res === k).length} ${k}`).join(', ')}`
+  ];
+  saveFile(lines.join('\r\n'), `pedal-test-${stamp(m.started)}.txt`, 'text/plain');
+}
+function stamp(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+function saveFile(text, name, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function downloadCsv() {
+  const head = ['pc_time_ms', 'seq', 'device_t_ms', 'flags', ...Array.from({ length: 8 }, (_, i) => `sg${i + 1}_ue`), 'angle_deg', 'fz_n', 'fx_n', 'fy_n'];
+  saveFile([head.join(','), ...st.rows.map(r => r.join(','))].join('\r\n'), `pedal-data-${stamp(new Date())}.csv`, 'text/csv');
+}
+
+/* =====================================================================
+   UI wiring
+   ===================================================================== */
+const logEl = () => $('#log');
+function log(msg, cls) {
+  const d = new Date(), line = document.createElement('div');
+  line.textContent = `${d.toLocaleTimeString()}  ${msg}`; if (cls) line.className = cls;
+  const L = logEl(); L.appendChild(line); while (L.childNodes.length > 300) L.removeChild(L.firstChild);
+  L.scrollTop = L.scrollHeight;
+}
+function setPill(cls, text) { $('#pill').className = 'pill ' + cls; $('#pillText').textContent = text; }
+function onModeChange() {
+  const on = !!st.mode, ctl = st.mode === 'sim' || !!st.chars.control;
+  $('#btnDisconnect').disabled = !on;
+  $('#btnTest').disabled = !on || test.active;
+  $('#btnRec').disabled = !on;
+  document.querySelectorAll('.needctl').forEach(b => b.disabled = !ctl);
+  $('#simflag').style.display = st.mode === 'sim' ? 'block' : 'none';
+  $('#btnSim').textContent = st.mode === 'sim' ? 'Restart simulator' : 'Simulator';
+  if (!on && st.rec) toggleRec();
+  st.dirty = true; renderLink();
+}
+function toggleRec() {
+  st.rec = !st.rec;
+  if (st.rec) { st.rows = []; log('CSV recording started'); } else if (st.rows.length) log(`CSV recording stopped (${st.rows.length} rows)`);
+  $('#btnRec').textContent = st.rec ? '■ Stop recording' : '● Record CSV';
+  $('#btnCsv').disabled = st.rec || !st.rows.length;
+}
+function showBanner() {
+  const b = $('#banner');
+  if (!window.isSecureContext) b.innerHTML = '<b>Web Bluetooth needs a secure page.</b> Open this file through <code>http://localhost</code> (e.g. <code>python -m http.server</code>) or an https:// host. The simulator still works.';
+  else b.innerHTML = '<b>This browser has no Web Bluetooth.</b> Use Chrome or Edge on Windows/Mac/Android, or the Bluefy browser on iPhone. Safari and Firefox are not supported. The simulator still works.';
+  b.hidden = false;
+}
+
+$('#btnConnect').onclick = () => connectBle();
+$('#btnSim').onclick = () => startSim();
+$('#btnDisconnect').onclick = () => disconnect();
+$('#btnTest').onclick = () => runTest();
+$('#btnReport').onclick = downloadReport;
+$('#btnRec').onclick = toggleRec;
+$('#btnCsv').onclick = downloadCsv;
+$('#btnClearLog').onclick = () => { logEl().innerHTML = ''; };
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => {
+  const c = b.dataset.cmd;
+  if (c === 'start') sendCmd([OP.START_LOG], 'Start logging');
+  else if (c === 'stop') sendCmd([OP.STOP_LOG], 'Stop logging');
+  else if (c === 'tare') sendCmd([OP.TARE], 'Tare');
+  else if (c === 'mark') sendCmd([OP.MARK], 'Mark event');
+  else if (c === 'rate') sendCmd([OP.SET_RATE, +$('#selRate').value], `Set rate ${$('#selRate').value} Hz`);
+});
+$('#btnCfgSave').onclick = () => {
+  const u = s => s.trim().toLowerCase();
+  cfg = { service: u($('#cfgService').value), data: u($('#cfgData').value), status: u($('#cfgStatus').value), control: u($('#cfgControl').value), namePrefix: $('#cfgName').value.trim() };
+  try { localStorage.setItem('pedalCfg', JSON.stringify(cfg)); } catch (e) {}
+  log('Settings saved — reconnect to apply');
+};
+$('#btnCfgReset').onclick = () => { cfg = { ...DEFAULT_CFG }; try { localStorage.removeItem('pedalCfg'); } catch (e) {} fillCfg(); log('Settings reset to defaults'); };
+window.addEventListener('resize', () => { st.dirty = true; });
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { st.dirty = true; });
+window.addEventListener('beforeunload', () => { try { if (st.mode === 'ble') { st.userDisconnect = true; st.device.gatt.disconnect(); } } catch (e) {} });
+
+buildLegends(); fillCfg(); onModeChange();
+if (!navigator.bluetooth || !window.isSecureContext) showBanner();
+log('Ready. Connect to the pedal, or start the simulator to try the page without hardware.');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
